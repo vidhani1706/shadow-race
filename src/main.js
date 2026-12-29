@@ -4,11 +4,16 @@ const ctx = canvas.getContext('2d');
 const mainMenu = document.getElementById('mainMenu');
 const gameHud = document.getElementById('gameHud');
 const howToPlayModal = document.getElementById('howToPlayModal');
+const gameOverModal = document.getElementById('gameOverModal');
 const playBtn = document.getElementById('playBtn');
 const howToPlayBtn = document.getElementById('howToPlayBtn');
 const closeHowToPlayBtn = document.getElementById('closeHowToPlayBtn');
 const menuReturnBtn = document.getElementById('menuReturnBtn');
+const playAgainBtn = document.getElementById('playAgainBtn');
+const gameOverMenuBtn = document.getElementById('gameOverMenuBtn');
 const bestScoreValue = document.getElementById('bestScoreValue');
+const finalScoreValue = document.getElementById('finalScoreValue');
+const gameOverBestScoreValue = document.getElementById('gameOverBestScoreValue');
 const currentScoreEl = document.getElementById('currentScore');
 const hudLevelEl = document.getElementById('hudLevel');
 const levelButtons = document.querySelectorAll('.level-btn');
@@ -18,6 +23,8 @@ const GRID_SIZE = 60;
 const BEST_SCORE_KEY = 'shadowRaceBestScore';
 const MAX_TRAIL_POINTS = 140;
 const TRAIL_MIN_DIST = 10;
+const SAFE_TRAIL_TAIL = 14;
+const TRAIL_COLLISION_RADIUS = 14;
 
 const LEVELS = {
   1: { name: 'NEON GRID', speed: 360, accent: '#38bdf8', streakSpeed: 260 },
@@ -141,13 +148,24 @@ function startGame() {
 
   mainMenu.classList.add('hidden');
   howToPlayModal.classList.add('hidden');
+  gameOverModal.classList.add('hidden');
   gameHud.classList.remove('hidden');
+}
+
+function triggerGameOver() {
+  state.mode = 'GAME_OVER';
+  keys.clear();
+  finalScoreValue.textContent = String(Math.floor(state.score));
+  gameOverBestScoreValue.textContent = String(state.bestScore);
+  gameHud.classList.add('hidden');
+  gameOverModal.classList.remove('hidden');
 }
 
 function returnToMenu() {
   state.mode = 'MENU';
   keys.clear();
   gameHud.classList.add('hidden');
+  gameOverModal.classList.add('hidden');
   mainMenu.classList.remove('hidden');
 }
 
@@ -161,7 +179,9 @@ levelButtons.forEach((btn) => {
 });
 
 playBtn.addEventListener('click', startGame);
+playAgainBtn.addEventListener('click', startGame);
 menuReturnBtn.addEventListener('click', returnToMenu);
+gameOverMenuBtn.addEventListener('click', returnToMenu);
 
 howToPlayBtn.addEventListener('click', () => {
   howToPlayModal.classList.remove('hidden');
@@ -251,6 +271,16 @@ function update(dt) {
     shadowTrail.push({ x: player.x, y: player.y, angle: player.angle });
     if (shadowTrail.length > MAX_TRAIL_POINTS) {
       shadowTrail.shift();
+    }
+  }
+
+  // Collision detection with older recorded trail points
+  const checkLimit = shadowTrail.length - SAFE_TRAIL_TAIL;
+  for (let i = 0; i < checkLimit; i++) {
+    const pt = shadowTrail[i];
+    if (Math.hypot(player.x - pt.x, player.y - pt.y) < TRAIL_COLLISION_RADIUS) {
+      triggerGameOver();
+      return;
     }
   }
 
@@ -510,7 +540,7 @@ function render() {
   renderBackground(arena);
   renderArenaBoundaries(arena);
 
-  if (state.mode === 'PLAYING') {
+  if (state.mode === 'PLAYING' || state.mode === 'GAME_OVER') {
     renderShadowTrail();
     renderPlayer();
   }

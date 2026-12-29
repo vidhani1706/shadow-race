@@ -73,6 +73,30 @@
     </div>
   </div>
 
+  <!-- Game Over Modal -->
+  <div id="gameOverModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
+    <div class="modal-card">
+      <div class="menu-header">
+        <p class="menu-eyebrow danger-text">TRAIL COLLISION</p>
+        <h2 id="gameOverTitle" class="modal-title">GAME OVER</h2>
+      </div>
+      <div class="score-summary">
+        <div class="best-score-box">
+          <span class="best-score-label">FINAL SCORE</span>
+          <span id="finalScoreValue" class="best-score-value">0</span>
+        </div>
+        <div class="best-score-box">
+          <span class="best-score-label">BEST SCORE</span>
+          <span id="gameOverBestScoreValue" class="best-score-value">0</span>
+        </div>
+      </div>
+      <div class="menu-actions">
+        <button id="playAgainBtn" class="btn-primary" type="button">PLAY AGAIN</button>
+        <button id="gameOverMenuBtn" class="btn-secondary" type="button">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
