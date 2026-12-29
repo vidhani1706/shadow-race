@@ -17,6 +17,9 @@ const gameOverBestScoreValue = document.getElementById('gameOverBestScoreValue')
 const currentScoreEl = document.getElementById('currentScore');
 const hudLevelEl = document.getElementById('hudLevel');
 const hudObjectiveEl = document.getElementById('hudObjective');
+const tutorialBanner = document.getElementById('tutorialBanner');
+const tutorialStepBadge = document.getElementById('tutorialStepBadge');
+const tutorialText = document.getElementById('tutorialText');
 const levelButtons = document.querySelectorAll('.level-btn');
 
 const ARENA_PADDING = 44;
@@ -48,6 +51,8 @@ const state = {
   selectedLevel: 1,
   score: 0,
   runTime: 0,
+  tutorialStep: 0,
+  tutorialTimer: 0,
   bestScore: Number(localStorage.getItem(BEST_SCORE_KEY) || 0),
   width: window.innerWidth,
   height: window.innerHeight,
@@ -95,10 +100,47 @@ function resizeCanvas() {
   ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
   clampPlayerToArena();
+
+  // Interactive tutorial progression (Level 1)
+  if (state.selectedLevel === 1 && state.tutorialStep < TUTORIAL_STEPS.length) {
+    state.tutorialTimer += dt;
+    if (state.tutorialStep === 0 && player.speed > 80) {
+      state.tutorialStep = 1;
+      state.tutorialTimer = 0;
+      updateTutorialUI();
+    } else if (state.tutorialStep === 1 && Math.abs(player.angle) > 0.25) {
+      state.tutorialStep = 2;
+      state.tutorialTimer = 0;
+      updateTutorialUI();
+    } else if (state.tutorialStep === 2 && shadowTrail.length >= 25) {
+      state.tutorialStep = 3;
+      state.tutorialTimer = 0;
+      updateTutorialUI();
+    } else if (state.tutorialStep === 3 && state.tutorialTimer >= 3.5) {
+      state.tutorialStep = 4;
+      updateTutorialUI();
+    }
+  }
 }
 
+const TUTORIAL_STEPS = [
+  { badge: 'STEP 1/4', text: 'Accelerate: Hold W or ↑ to move forward.' },
+  { badge: 'STEP 2/4', text: 'Turn: Press A / D or ← / → to steer smoothly.' },
+  { badge: 'STEP 3/4', text: 'Shadow Trail: Keep driving to generate your glowing trail.' },
+  { badge: 'STEP 4/4', text: 'Avoidance: Stay clear of the red danger trail!' },
+];
+
+function updateTutorialUI() {
+  if (state.selectedLevel !== 1 || state.tutorialStep >= TUTORIAL_STEPS.length) {
+    tutorialBanner.classList.add('hidden');
+    return;
+  }
+  const step = TUTORIAL_STEPS[state.tutorialStep];
+  tutorialStepBadge.textContent = step.badge;
+  tutorialText.textContent = step.text;
+  tutorialBanner.classList.remove('hidden');
+}
 function getArenaBounds() {
-  return {
     left: ARENA_PADDING,
     top: ARENA_PADDING,
     right: state.width - ARENA_PADDING,
@@ -144,6 +186,9 @@ function startGame() {
   state.mode = 'PLAYING';
   state.score = 0;
   state.runTime = 0;
+  state.tutorialStep = 0;
+  state.tutorialTimer = 0;
+  updateTutorialUI();
   player.x = state.width * 0.5;
   player.y = state.height * 0.5;
   player.angle = 0;
@@ -173,6 +218,7 @@ function triggerGameOver() {
   finalScoreValue.textContent = String(Math.floor(state.score));
   gameOverBestScoreValue.textContent = String(state.bestScore);
   gameHud.classList.add('hidden');
+  tutorialBanner.classList.add('hidden');
   gameOverModal.classList.remove('hidden');
 }
 
@@ -180,6 +226,7 @@ function returnToMenu() {
   state.mode = 'MENU';
   keys.clear();
   gameHud.classList.add('hidden');
+  tutorialBanner.classList.add('hidden');
   gameOverModal.classList.add('hidden');
   mainMenu.classList.remove('hidden');
 }
@@ -291,6 +338,27 @@ function update(dt) {
   player.y += player.vy * dt;
 
   clampPlayerToArena();
+
+  // Interactive tutorial progression (Level 1)
+  if (state.selectedLevel === 1 && state.tutorialStep < TUTORIAL_STEPS.length) {
+    state.tutorialTimer += dt;
+    if (state.tutorialStep === 0 && player.speed > 80) {
+      state.tutorialStep = 1;
+      state.tutorialTimer = 0;
+      updateTutorialUI();
+    } else if (state.tutorialStep === 1 && Math.abs(player.angle) > 0.25) {
+      state.tutorialStep = 2;
+      state.tutorialTimer = 0;
+      updateTutorialUI();
+    } else if (state.tutorialStep === 2 && shadowTrail.length >= 25) {
+      state.tutorialStep = 3;
+      state.tutorialTimer = 0;
+      updateTutorialUI();
+    } else if (state.tutorialStep === 3 && state.tutorialTimer >= 3.5) {
+      state.tutorialStep = 4;
+      updateTutorialUI();
+    }
+  }
 
   // Record player's position and rotation for the shadow trail
   const lastPoint = shadowTrail[shadowTrail.length - 1];
