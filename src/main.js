@@ -82,6 +82,8 @@ const state = {
   runTime: 0,
   tutorialStep: 0,
   tutorialTimer: 0,
+  shakeTime: 0,
+  shakeIntensity: 0,
   bestScore: Number(localStorage.getItem(BEST_SCORE_KEY) || 0),
   width: window.innerWidth,
   height: window.innerHeight,
@@ -109,6 +111,64 @@ const player = {
 };
 
 const shadowTrail = [];
+const particles = [];
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) {
+      audioCtx = new AudioContextClass();
+    }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+function playSound(freqStart, freqEnd, duration, type = 'sawtooth', gainPeak = 0.18) {
+  ensureAudio();
+  if (!audioCtx) {
+    return;
+  }
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqStart, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+  gain.gain.setValueAtTime(gainPeak, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function spawnParticles(x, y, color, count = 24) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 80 + Math.random() * 240;
+    const life = 0.35 + Math.random() * 0.4;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life,
+      maxLife: life,
+      color,
+      size: 2 + Math.random() * 3.5,
+    });
+  }
+}
+
+function triggerShake(intensity, duration) {
+  state.shakeIntensity = Math.max(state.shakeIntensity, intensity);
+  state.shakeTime = Math.max(state.shakeTime, duration);
+}
 
 const speedStreaks = Array.from({ length: 28 }, (_, i) => ({
   x: (i * 97) % window.innerWidth,
@@ -239,24 +299,35 @@ function clampPlayerToArena() {
   const minY = arena.top + halfH + 8;
   const maxY = arena.bottom - halfH - 8;
 
+  let hitWall = false;
   if (player.x < minX) {
     player.x = minX;
     player.vx = Math.max(0, player.vx);
     player.speed *= 0.6;
+    hitWall = true;
   } else if (player.x > maxX) {
     player.x = maxX;
     player.vx = Math.min(0, player.vx);
     player.speed *= 0.6;
+    hitWall = true;
   }
 
   if (player.y < minY) {
     player.y = minY;
     player.vy = Math.max(0, player.vy);
     player.speed *= 0.6;
+    hitWall = true;
   } else if (player.y > maxY) {
     player.y = maxY;
     player.vy = Math.min(0, player.vy);
     player.speed *= 0.6;
+    hitWall = true;
+  }
+
+  if (hitWall && state.mode === 'PLAYING') {
+    spawnParticles(player.x, player.y, LEVELS[state.selectedLevel].accent, 10);
+    triggerShake(5, 0.14);
+    playSound(180, 70, 0.12, 'triangle', 0.12);
   }
 }
 
@@ -321,6 +392,9 @@ function triggerLevelComplete() {
 function triggerGameOver() {
   state.mode = 'GAME_OVER';
   keys.clear();
+  spawnParticles(player.x, player.y, '#f43f5e', 36);
+  triggerShake(14, 0.4);
+  playSound(240, 45, 0.42, 'sawtooth', 0.24);
   finalScoreValue.textContent = String(Math.floor(state.score));
   gameOverBestScoreValue.textContent = String(state.bestScore);
   gameHud.classList.add('hidden');
@@ -393,6 +467,25 @@ function update(dt) {
     if (streak.x + streak.length < 0) {
       streak.x = state.width + streak.length;
       streak.y = Math.random() * state.height;
+    }
+  }
+
+  // Update particles & screen shake
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.96;
+    p.vy *= 0.96;
+    p.life -= dt;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+    }
+  }
+  if (state.shakeTime > 0) {
+    state.shakeTime = Math.max(0, state.shakeTime - dt);
+    if (state.shakeTime === 0) {
+      state.shakeIntensity = 0;
     }
   }
 
@@ -900,8 +993,33 @@ function renderPlayer() {
   ctx.restore();
 }
 
+function renderParticles() {
+  if (particles.length === 0) {
+    return;
+  }
+  ctx.save();
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function render() {
   const arena = getArenaBounds();
+
+  ctx.save();
+  if (state.shakeTime > 0) {
+    const dx = (Math.random() - 0.5) * 2 * state.shakeIntensity;
+    const dy = (Math.random() - 0.5) * 2 * state.shakeIntensity;
+    ctx.translate(dx, dy);
+  }
+
   renderBackground(arena);
   renderArenaBoundaries(arena);
   renderObstacles(arena);
@@ -911,6 +1029,9 @@ function render() {
     renderShadowTrail();
     renderPlayer();
   }
+
+  renderParticles();
+  ctx.restore();
 }
 
 let lastTime = 0;
