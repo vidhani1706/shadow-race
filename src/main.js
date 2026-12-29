@@ -196,6 +196,36 @@ function getArenaObstacles(arena) {
   ];
 }
 
+function getMovingHazards(arena, time) {
+  if (!LEVELS[state.selectedLevel].hasObstacles) {
+    return [];
+  }
+  const cx = arena.left + arena.width / 2;
+  const cy = arena.top + arena.height / 2;
+  const spanX = arena.width * 0.34;
+  const spanY = arena.height * 0.32;
+  const speed = state.selectedLevel === 3 ? 2.1 : 1.5;
+
+  return [
+    // Horizontal sweeper
+    {
+      x: cx + Math.sin(time * speed) * spanX,
+      y: cy - spanY * 0.85,
+      radius: 15,
+      pathStart: { x: cx - spanX, y: cy - spanY * 0.85 },
+      pathEnd: { x: cx + spanX, y: cy - spanY * 0.85 },
+    },
+    // Vertical sweeper
+    {
+      x: cx + spanX * 0.85,
+      y: cy + Math.cos(time * speed * 1.15) * spanY,
+      radius: 15,
+      pathStart: { x: cx + spanX * 0.85, y: cy - spanY },
+      pathEnd: { x: cx + spanX * 0.85, y: cy + spanY },
+    },
+  ];
+}
+
 function clampPlayerToArena() {
   const arena = getArenaBounds();
   const halfW = player.width / 2;
@@ -446,6 +476,15 @@ function update(dt) {
     const closestX = Math.max(obs.x, Math.min(player.x, obs.x + obs.width));
     const closestY = Math.max(obs.y, Math.min(player.y, obs.y + obs.height));
     if (Math.hypot(player.x - closestX, player.y - closestY) < 16) {
+      triggerGameOver();
+      return;
+    }
+  }
+
+  // Collision detection with moving hazards
+  const movingHazards = getMovingHazards(arena, state.runTime);
+  for (const hazard of movingHazards) {
+    if (Math.hypot(player.x - hazard.x, player.y - hazard.y) < hazard.radius + 14) {
       triggerGameOver();
       return;
     }
@@ -709,6 +748,42 @@ function renderObstacles(arena) {
   ctx.restore();
 }
 
+function renderMovingHazards(arena) {
+  const hazards = getMovingHazards(arena, state.runTime);
+  if (hazards.length === 0) {
+    return;
+  }
+
+  ctx.save();
+  for (const hazard of hazards) {
+    // Predefined patrol path indicator
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(hazard.pathStart.x, hazard.pathStart.y);
+    ctx.lineTo(hazard.pathEnd.x, hazard.pathEnd.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Moving hazard orb
+    ctx.fillStyle = '#f43f5e';
+    ctx.shadowColor = '#f43f5e';
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bright inner core
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fda4af';
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function renderPlayer() {
   const levelConfig = LEVELS[state.selectedLevel];
   const halfW = player.width / 2;
@@ -804,6 +879,7 @@ function render() {
   renderBackground(arena);
   renderArenaBoundaries(arena);
   renderObstacles(arena);
+  renderMovingHazards(arena);
 
   if (state.mode === 'PLAYING' || state.mode === 'GAME_OVER' || state.mode === 'LEVEL_COMPLETE') {
     renderShadowTrail();
