@@ -1,0 +1,416 @@
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const mainMenu = document.getElementById('mainMenu');
+const gameHud = document.getElementById('gameHud');
+const howToPlayModal = document.getElementById('howToPlayModal');
+const playBtn = document.getElementById('playBtn');
+const howToPlayBtn = document.getElementById('howToPlayBtn');
+const closeHowToPlayBtn = document.getElementById('closeHowToPlayBtn');
+const menuReturnBtn = document.getElementById('menuReturnBtn');
+const bestScoreValue = document.getElementById('bestScoreValue');
+const currentScoreEl = document.getElementById('currentScore');
+const hudLevelEl = document.getElementById('hudLevel');
+const levelButtons = document.querySelectorAll('.level-btn');
+
+const ARENA_PADDING = 44;
+const GRID_SIZE = 60;
+const BEST_SCORE_KEY = 'shadowRaceBestScore';
+
+const LEVELS = {
+  1: { name: 'NEON GRID', speed: 360, accent: '#38bdf8', streakSpeed: 260 },
+  2: { name: 'CYBER DRIFT', speed: 440, accent: '#22d3ee', streakSpeed: 380 },
+  3: { name: 'HYPER VOID', speed: 520, accent: '#a855f7', streakSpeed: 500 },
+};
+
+const keys = new Set();
+
+const state = {
+  mode: 'MENU', // 'MENU' | 'PLAYING'
+  selectedLevel: 1,
+  score: 0,
+  bestScore: Number(localStorage.getItem(BEST_SCORE_KEY) || 0),
+  width: window.innerWidth,
+  height: window.innerHeight,
+  dpr: window.devicePixelRatio || 1,
+  time: 0,
+};
+
+const player = {
+  x: window.innerWidth * 0.5,
+  y: window.innerHeight * 0.5,
+  width: 52,
+  height: 28,
+  speed: LEVELS[1].speed,
+  angle: 0,
+  targetAngle: 0,
+  turnSpeed: 10,
+};
+
+const speedStreaks = Array.from({ length: 28 }, (_, i) => ({
+  x: (i * 97) % window.innerWidth,
+  y: (i * 53) % window.innerHeight,
+  length: 40 + (i % 5) * 24,
+  alpha: 0.12 + (i % 4) * 0.08,
+}));
+
+bestScoreValue.textContent = String(state.bestScore);
+
+function resizeCanvas() {
+  state.width = window.innerWidth;
+  state.height = window.innerHeight;
+  state.dpr = window.devicePixelRatio || 1;
+
+  canvas.width = Math.floor(state.width * state.dpr);
+  canvas.height = Math.floor(state.height * state.dpr);
+  ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+  clampPlayerToArena();
+}
+
+function getArenaBounds() {
+  return {
+    left: ARENA_PADDING,
+    top: ARENA_PADDING,
+    right: state.width - ARENA_PADDING,
+    bottom: state.height - ARENA_PADDING,
+    width: Math.max(0, state.width - ARENA_PADDING * 2),
+    height: Math.max(0, state.height - ARENA_PADDING * 2),
+  };
+}
+
+function clampPlayerToArena() {
+  const arena = getArenaBounds();
+  const halfW = player.width / 2;
+  const halfH = player.height / 2;
+
+  player.x = Math.max(arena.left + halfW + 8, Math.min(arena.right - halfW - 8, player.x));
+  player.y = Math.max(arena.top + halfH + 8, Math.min(arena.bottom - halfH - 8, player.y));
+}
+
+function startGame() {
+  const levelConfig = LEVELS[state.selectedLevel];
+  state.mode = 'PLAYING';
+  state.score = 0;
+  player.x = state.width * 0.5;
+  player.y = state.height * 0.5;
+  player.angle = 0;
+  player.targetAngle = 0;
+  player.speed = levelConfig.speed;
+
+  hudLevelEl.textContent = `LEVEL ${state.selectedLevel}: ${levelConfig.name}`;
+  currentScoreEl.textContent = '0';
+
+  mainMenu.classList.add('hidden');
+  howToPlayModal.classList.add('hidden');
+  gameHud.classList.remove('hidden');
+}
+
+function returnToMenu() {
+  state.mode = 'MENU';
+  keys.clear();
+  gameHud.classList.add('hidden');
+  mainMenu.classList.remove('hidden');
+}
+
+// Menu & Modal Event Listeners
+levelButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    levelButtons.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.selectedLevel = Number(btn.dataset.level);
+  });
+});
+
+playBtn.addEventListener('click', startGame);
+menuReturnBtn.addEventListener('click', returnToMenu);
+
+howToPlayBtn.addEventListener('click', () => {
+  howToPlayModal.classList.remove('hidden');
+});
+
+closeHowToPlayBtn.addEventListener('click', () => {
+  howToPlayModal.classList.add('hidden');
+});
+
+window.addEventListener('resize', resizeCanvas);
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.mode === 'PLAYING') {
+    returnToMenu();
+    return;
+  }
+  keys.add(event.key.toLowerCase());
+});
+
+window.addEventListener('keyup', (event) => {
+  keys.delete(event.key.toLowerCase());
+});
+
+function update(dt) {
+  state.time += dt;
+  const levelConfig = LEVELS[state.selectedLevel];
+
+  // Animate futuristic background speed streaks
+  for (const streak of speedStreaks) {
+    streak.x -= levelConfig.streakSpeed * dt;
+    if (streak.x + streak.length < 0) {
+      streak.x = state.width + streak.length;
+      streak.y = Math.random() * state.height;
+    }
+  }
+
+  if (state.mode !== 'PLAYING') {
+    return;
+  }
+
+  const moveX =
+    (keys.has('arrowright') || keys.has('d') ? 1 : 0) -
+    (keys.has('arrowleft') || keys.has('a') ? 1 : 0);
+  const moveY =
+    (keys.has('arrowdown') || keys.has('s') ? 1 : 0) -
+    (keys.has('arrowup') || keys.has('w') ? 1 : 0);
+
+  if (moveX !== 0 || moveY !== 0) {
+    const length = Math.hypot(moveX, moveY);
+    const nx = moveX / length;
+    const ny = moveY / length;
+
+    player.x += nx * player.speed * dt;
+    player.y += ny * player.speed * dt;
+    player.targetAngle = Math.atan2(ny, nx);
+  }
+
+  // Smooth shortest-path rotation toward targetAngle
+  const angleDiff = Math.atan2(
+    Math.sin(player.targetAngle - player.angle),
+    Math.cos(player.targetAngle - player.angle)
+  );
+  player.angle += angleDiff * Math.min(1, player.turnSpeed * dt);
+
+  clampPlayerToArena();
+
+  // Update score & best score
+  state.score += dt * 10 * state.selectedLevel;
+  const roundedScore = Math.floor(state.score);
+  currentScoreEl.textContent = String(roundedScore);
+
+  if (roundedScore > state.bestScore) {
+    state.bestScore = roundedScore;
+    bestScoreValue.textContent = String(state.bestScore);
+    localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore));
+  }
+}
+
+function renderBackground(arena) {
+  const levelConfig = LEVELS[state.selectedLevel];
+
+  ctx.fillStyle = '#060913';
+  ctx.fillRect(0, 0, state.width, state.height);
+
+  // Subtle radial glow at arena center
+  const cx = state.width / 2;
+  const cy = state.height / 2;
+  const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.max(state.width, state.height) * 0.65);
+  grad.addColorStop(0, 'rgba(14, 165, 233, 0.1)');
+  grad.addColorStop(1, 'rgba(6, 9, 19, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, state.width, state.height);
+
+  // Futuristic racing speed streaks
+  ctx.save();
+  for (const streak of speedStreaks) {
+    ctx.strokeStyle = levelConfig.accent;
+    ctx.globalAlpha = streak.alpha;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(streak.x, streak.y);
+    ctx.lineTo(streak.x + streak.length, streak.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Cyber grid inside the arena
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(arena.left, arena.top, arena.width, arena.height);
+  ctx.clip();
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+  ctx.lineWidth = 1;
+
+  for (let x = arena.left; x <= arena.right; x += GRID_SIZE) {
+    ctx.beginPath();
+    ctx.moveTo(x, arena.top);
+    ctx.lineTo(x, arena.bottom);
+    ctx.stroke();
+  }
+
+  for (let y = arena.top; y <= arena.bottom; y += GRID_SIZE) {
+    ctx.beginPath();
+    ctx.moveTo(arena.left, y);
+    ctx.lineTo(arena.right, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+  ctx.setLineDash([18, 18]);
+  ctx.beginPath();
+  ctx.moveTo(arena.left, cy);
+  ctx.lineTo(arena.right, cy);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderArenaBoundaries(arena) {
+  const levelConfig = LEVELS[state.selectedLevel];
+
+  ctx.save();
+  ctx.strokeStyle = levelConfig.accent;
+  ctx.lineWidth = 3;
+  ctx.shadowColor = levelConfig.accent;
+  ctx.shadowBlur = 14;
+  ctx.strokeRect(arena.left, arena.top, arena.width, arena.height);
+
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(arena.left + 6, arena.top + 6, arena.width - 12, arena.height - 12);
+
+  const cornerLen = 22;
+  ctx.strokeStyle = '#22d3ee';
+  ctx.lineWidth = 4;
+  const corners = [
+    [arena.left, arena.top, 1, 1],
+    [arena.right, arena.top, -1, 1],
+    [arena.left, arena.bottom, 1, -1],
+    [arena.right, arena.bottom, -1, -1],
+  ];
+
+  for (const [cx, cy, dx, dy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + dy * cornerLen);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + dx * cornerLen, cy);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function renderPlayer() {
+  const levelConfig = LEVELS[state.selectedLevel];
+  const halfW = player.width / 2;
+  const halfH = player.height / 2;
+
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.angle);
+
+  // Drop shadow beneath the car
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(-2, 6, halfW * 0.95, halfH * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dual rear thruster / exhaust flames
+  const pulse = 0.75 + Math.sin(state.time * 18) * 0.25;
+  ctx.fillStyle = `rgba(34, 211, 238, ${0.75 * pulse})`;
+  for (const offsetY of [-6, 6]) {
+    ctx.beginPath();
+    ctx.moveTo(-halfW + 2, offsetY - 3);
+    ctx.lineTo(-halfW - 12 * pulse, offsetY);
+    ctx.lineTo(-halfW + 2, offsetY + 3);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Four racing wheels
+  ctx.fillStyle = '#090d16';
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  const wheels = [
+    [halfW - 14, -halfH - 2, 11, 5],
+    [halfW - 14, halfH - 3, 11, 5],
+    [-halfW + 5, -halfH - 2, 12, 5],
+    [-halfW + 5, halfH - 3, 12, 5],
+  ];
+  for (const [wx, wy, ww, wh] of wheels) {
+    ctx.fillRect(wx, wy, ww, wh);
+    ctx.strokeRect(wx, wy, ww, wh);
+  }
+
+  // Rear spoiler
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = levelConfig.accent;
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(-halfW + 1, -halfH + 2, 6, player.height - 4);
+  ctx.strokeRect(-halfW + 1, -halfH + 2, 6, player.height - 4);
+
+  // Main aerodynamic chassis
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = levelConfig.accent;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = levelConfig.accent;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.moveTo(halfW + 4, 0);              // Pointed nose (front)
+  ctx.lineTo(halfW - 8, -halfH + 4);     // Front-left fender
+  ctx.lineTo(-halfW + 6, -halfH + 2);    // Rear-left body
+  ctx.lineTo(-halfW + 3, 0);             // Rear center
+  ctx.lineTo(-halfW + 6, halfH - 2);     // Rear-right body
+  ctx.lineTo(halfW - 8, halfH - 4);      // Front-right fender
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Racing stripe along the center
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = levelConfig.accent;
+  ctx.fillRect(-halfW + 10, -2, player.width - 18, 4);
+
+  // Cockpit canopy
+  ctx.fillStyle = '#060913';
+  ctx.strokeStyle = '#7dd3fc';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(2, 0, 9, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Front headlights (clear forward direction indicator)
+  ctx.fillStyle = '#f8fafc';
+  ctx.shadowColor = '#e0f2fe';
+  ctx.shadowBlur = 8;
+  ctx.fillRect(halfW - 6, -halfH + 6, 4, 3);
+  ctx.fillRect(halfW - 6, halfH - 9, 4, 3);
+
+  ctx.restore();
+}
+
+function render() {
+  const arena = getArenaBounds();
+  renderBackground(arena);
+  renderArenaBoundaries(arena);
+
+  if (state.mode === 'PLAYING') {
+    renderPlayer();
+  }
+}
+
+let lastTime = 0;
+function gameLoop(timestamp) {
+  if (!lastTime) {
+    lastTime = timestamp;
+  }
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+
+  update(dt);
+  render();
+
+  requestAnimationFrame(gameLoop);
+}
+
+resizeCanvas();
+requestAnimationFrame(gameLoop);

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shadow Race — Futuristic 2D Arena</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Shadow Race 2D Futuristic Arena"></canvas>
+
+  <!-- In-Game HUD -->
+  <div id="gameHud" class="hud-overlay hidden">
+    <div class="hud-left">
+      <span class="hud-title">SHADOW RACE</span>
+      <span id="hudLevel" class="hud-badge">LEVEL 1</span>
+    </div>
+    <div class="hud-right">
+      <span class="hud-score">SCORE: <strong id="currentScore">0</strong></span>
+      <button id="menuReturnBtn" class="btn-small" type="button">MENU</button>
+    </div>
+  </div>
+
+  <!-- Main Menu -->
+  <main id="mainMenu" class="menu-backdrop">
+    <section class="menu-card" aria-label="Main Menu">
+      <div class="menu-header">
+        <p class="menu-eyebrow">FUTURISTIC 2D ARENA</p>
+        <h1 class="menu-title">SHADOW RACE</h1>
+      </div>
+
+      <div class="best-score-box">
+        <span class="best-score-label">BEST SCORE</span>
+        <span id="bestScoreValue" class="best-score-value">0</span>
+      </div>
+
+      <div class="level-select">
+        <p class="section-label">SELECT LEVEL</p>
+        <div class="level-buttons" role="group" aria-label="Level Selection">
+          <button class="level-btn active" data-level="1" type="button">
+            <span class="level-num">01</span>
+            <span class="level-name">NEON GRID</span>
+          </button>
+          <button class="level-btn" data-level="2" type="button">
+            <span class="level-num">02</span>
+            <span class="level-name">CYBER DRIFT</span>
+          </button>
+          <button class="level-btn" data-level="3" type="button">
+            <span class="level-num">03</span>
+            <span class="level-name">HYPER VOID</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="menu-actions">
+        <button id="playBtn" class="btn-primary" type="button">PLAY</button>
+        <button id="howToPlayBtn" class="btn-secondary" type="button">HOW TO PLAY</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- How to Play Modal -->
+  <div id="howToPlayModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="howToPlayTitle">
+    <div class="modal-card">
+      <h2 id="howToPlayTitle" class="modal-title">HOW TO PLAY</h2>
+      <ul class="instructions-list">
+        <li><strong>Move:</strong> Use <code>Arrow Keys</code> or <code>W A S D</code> to pilot your racer in 2D space.</li>
+        <li><strong>Arena:</strong> Stay inside the glowing neon boundaries.</li>
+        <li><strong>Levels:</strong> Choose a level on the main menu to change speed and arena theme.</li>
+        <li><strong>Pause / Menu:</strong> Press <code>ESC</code> or click <code>MENU</code> anytime to return.</li>
+      </ul>
+      <button id="closeHowToPlayBtn" class="btn-primary" type="button">BACK</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
