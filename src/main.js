@@ -25,6 +25,7 @@ const MAX_TRAIL_POINTS = 140;
 const TRAIL_MIN_DIST = 10;
 const SAFE_TRAIL_TAIL = 14;
 const TRAIL_COLLISION_RADIUS = 14;
+const TRAIL_WARNING_RADIUS = 70;
 
 const LEVELS = {
   1: { name: 'NEON GRID', speed: 360, accent: '#38bdf8', streakSpeed: 260 },
@@ -392,45 +393,88 @@ function renderArenaBoundaries(arena) {
   ctx.restore();
 }
 
+function strokeSmoothTrail(points, startIdx, endIdx) {
+  if (endIdx - startIdx < 1) {
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(points[startIdx].x, points[startIdx].y);
+  for (let i = startIdx + 1; i < endIdx; i++) {
+    const midX = (points[i].x + points[i + 1].x) / 2;
+    const midY = (points[i].y + points[i + 1].y) / 2;
+    ctx.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
+  }
+  ctx.lineTo(points[endIdx].x, points[endIdx].y);
+  ctx.stroke();
+}
+
+function getMinDangerDistance() {
+  const checkLimit = shadowTrail.length - SAFE_TRAIL_TAIL;
+  let minDist = Infinity;
+  for (let i = 0; i < checkLimit; i++) {
+    const pt = shadowTrail[i];
+    const dist = Math.hypot(player.x - pt.x, player.y - pt.y);
+    if (dist < minDist) {
+      minDist = dist;
+    }
+  }
+  return minDist;
+}
+
 function renderShadowTrail() {
   if (shadowTrail.length < 2) {
     return;
   }
 
   const levelConfig = LEVELS[state.selectedLevel];
+  const dangerEndIdx = Math.max(0, shadowTrail.length - SAFE_TRAIL_TAIL);
+  const minDangerDist = getMinDangerDistance();
+  const isWarning = minDangerDist < TRAIL_WARNING_RADIUS;
+  const warningPulse = isWarning ? 0.65 + 0.35 * Math.sin(state.time * 20) : 0;
+
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Glowing neon ribbon along recorded positions
-  for (let i = 1; i < shadowTrail.length; i++) {
-    const prev = shadowTrail[i - 1];
-    const curr = shadowTrail[i];
-    const progress = i / shadowTrail.length;
+  // 1. Dangerous older trail segments (distinct crimson/rose glow)
+  if (dangerEndIdx >= 1) {
+    // Outer danger glow
+    ctx.strokeStyle = isWarning ? '#fb7185' : '#f43f5e';
+    ctx.globalAlpha = isWarning ? 0.55 + 0.35 * warningPulse : 0.45;
+    ctx.lineWidth = isWarning ? 12 + 4 * warningPulse : 10;
+    ctx.shadowColor = '#f43f5e';
+    ctx.shadowBlur = isWarning ? 22 : 14;
+    strokeSmoothTrail(shadowTrail, 0, dangerEndIdx);
 
-    ctx.strokeStyle = levelConfig.accent;
-    ctx.globalAlpha = progress * 0.55;
-    ctx.lineWidth = 2 + progress * 10;
-    ctx.shadowColor = levelConfig.accent;
-    ctx.shadowBlur = 12 * progress;
-
-    ctx.beginPath();
-    ctx.moveTo(prev.x, prev.y);
-    ctx.lineTo(curr.x, curr.y);
-    ctx.stroke();
+    // Bright inner core
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#fda4af';
+    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 3;
+    strokeSmoothTrail(shadowTrail, 0, dangerEndIdx);
   }
 
-  // Subtle shadow-car echoes at spaced intervals showing recorded rotation
+  // 2. Safe recent trail segment right behind the car (matches car accent)
+  if (shadowTrail.length - 1 > dangerEndIdx) {
+    ctx.strokeStyle = levelConfig.accent;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 7;
+    ctx.shadowColor = levelConfig.accent;
+    ctx.shadowBlur = 12;
+    strokeSmoothTrail(shadowTrail, dangerEndIdx, shadowTrail.length - 1);
+  }
+
+  // 3. Spaced shadow-car echoes along dangerous segments
   ctx.shadowBlur = 0;
-  for (let i = 0; i < shadowTrail.length - 4; i += 14) {
+  for (let i = 0; i < dangerEndIdx; i += 14) {
     const pt = shadowTrail[i];
-    const progress = (i + 1) / shadowTrail.length;
+    const progress = (i + 1) / Math.max(1, dangerEndIdx);
 
     ctx.save();
     ctx.translate(pt.x, pt.y);
     ctx.rotate(pt.angle);
-    ctx.globalAlpha = progress * 0.25;
-    ctx.strokeStyle = levelConfig.accent;
+    ctx.globalAlpha = 0.15 + progress * 0.2;
+    ctx.strokeStyle = '#f43f5e';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(18, 0);
@@ -440,6 +484,18 @@ function renderShadowTrail() {
     ctx.closePath();
     ctx.stroke();
     ctx.restore();
+  }
+
+  // 4. Proximity collision warning ring around the player car
+  if (isWarning && state.mode === 'PLAYING') {
+    ctx.globalAlpha = 0.35 + 0.4 * warningPulse;
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = '#f43f5e';
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 34 + 4 * warningPulse, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   ctx.restore();
