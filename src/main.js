@@ -41,10 +41,14 @@ const player = {
   y: window.innerHeight * 0.5,
   width: 52,
   height: 28,
-  speed: LEVELS[1].speed,
+  speed: 0,
+  maxSpeed: LEVELS[1].speed,
+  maxReverseSpeed: -180,
+  acceleration: 520,
+  reverseAcceleration: 360,
+  friction: 260,
   angle: 0,
-  targetAngle: 0,
-  turnSpeed: 10,
+  turnSpeed: 3.4,
 };
 
 const speedStreaks = Array.from({ length: 28 }, (_, i) => ({
@@ -95,8 +99,8 @@ function startGame() {
   player.x = state.width * 0.5;
   player.y = state.height * 0.5;
   player.angle = 0;
-  player.targetAngle = 0;
-  player.speed = levelConfig.speed;
+  player.speed = 0;
+  player.maxSpeed = levelConfig.speed;
 
   hudLevelEl.textContent = `LEVEL ${state.selectedLevel}: ${levelConfig.name}`;
   currentScoreEl.textContent = '0';
@@ -164,29 +168,34 @@ function update(dt) {
     return;
   }
 
-  const moveX =
-    (keys.has('arrowright') || keys.has('d') ? 1 : 0) -
-    (keys.has('arrowleft') || keys.has('a') ? 1 : 0);
-  const moveY =
-    (keys.has('arrowdown') || keys.has('s') ? 1 : 0) -
-    (keys.has('arrowup') || keys.has('w') ? 1 : 0);
+  const accelerate = keys.has('arrowup') || keys.has('w');
+  const reverse = keys.has('arrowdown') || keys.has('s');
+  const turnLeft = keys.has('arrowleft') || keys.has('a');
+  const turnRight = keys.has('arrowright') || keys.has('d');
 
-  if (moveX !== 0 || moveY !== 0) {
-    const length = Math.hypot(moveX, moveY);
-    const nx = moveX / length;
-    const ny = moveY / length;
-
-    player.x += nx * player.speed * dt;
-    player.y += ny * player.speed * dt;
-    player.targetAngle = Math.atan2(ny, nx);
+  // Acceleration, reverse, and natural friction
+  if (accelerate) {
+    player.speed = Math.min(player.maxSpeed, player.speed + player.acceleration * dt);
+  } else if (reverse) {
+    player.speed = Math.max(player.maxReverseSpeed, player.speed - player.reverseAcceleration * dt);
+  } else {
+    if (player.speed > 0) {
+      player.speed = Math.max(0, player.speed - player.friction * dt);
+    } else if (player.speed < 0) {
+      player.speed = Math.min(0, player.speed + player.friction * dt);
+    }
   }
 
-  // Smooth shortest-path rotation toward targetAngle
-  const angleDiff = Math.atan2(
-    Math.sin(player.targetAngle - player.angle),
-    Math.cos(player.targetAngle - player.angle)
-  );
-  player.angle += angleDiff * Math.min(1, player.turnSpeed * dt);
+  // Smooth left/right turning
+  const turnInput = (turnRight ? 1 : 0) - (turnLeft ? 1 : 0);
+  if (turnInput !== 0) {
+    const reverseFactor = player.speed < -10 ? -1 : 1;
+    player.angle += turnInput * reverseFactor * player.turnSpeed * dt;
+  }
+
+  // Move along the car's facing angle
+  player.x += Math.cos(player.angle) * player.speed * dt;
+  player.y += Math.sin(player.angle) * player.speed * dt;
 
   clampPlayerToArena();
 
