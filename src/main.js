@@ -43,11 +43,31 @@ const LEVELS = {
     speed: 330,
     accent: '#38bdf8',
     streakSpeed: 240,
+    arenaPadding: 44,
     warmupSeconds: 3.5,
     survivalGoal: 30,
+    hasObstacles: false,
   },
-  2: { name: 'CYBER DRIFT', speed: 440, accent: '#22d3ee', streakSpeed: 380, warmupSeconds: 1.5, survivalGoal: 0 },
-  3: { name: 'HYPER VOID', speed: 520, accent: '#a855f7', streakSpeed: 500, warmupSeconds: 1.0, survivalGoal: 0 },
+  2: {
+    name: 'SHADOW CHALLENGE',
+    speed: 420,
+    accent: '#a855f7',
+    streakSpeed: 360,
+    arenaPadding: 84,
+    warmupSeconds: 1.5,
+    survivalGoal: 45,
+    hasObstacles: true,
+  },
+  3: {
+    name: 'HYPER VOID',
+    speed: 520,
+    accent: '#22d3ee',
+    streakSpeed: 500,
+    arenaPadding: 64,
+    warmupSeconds: 1.0,
+    survivalGoal: 0,
+    hasObstacles: true,
+  },
 };
 
 const keys = new Set();
@@ -147,13 +167,33 @@ function updateTutorialUI() {
   tutorialBanner.classList.remove('hidden');
 }
 function getArenaBounds() {
-    left: ARENA_PADDING,
-    top: ARENA_PADDING,
-    right: state.width - ARENA_PADDING,
-    bottom: state.height - ARENA_PADDING,
-    width: Math.max(0, state.width - ARENA_PADDING * 2),
-    height: Math.max(0, state.height - ARENA_PADDING * 2),
+  const padding = LEVELS[state.selectedLevel].arenaPadding || ARENA_PADDING;
+  return {
+    left: padding,
+    top: padding,
+    right: state.width - padding,
+    bottom: state.height - padding,
+    width: Math.max(0, state.width - padding * 2),
+    height: Math.max(0, state.height - padding * 2),
   };
+}
+
+function getArenaObstacles(arena) {
+  if (!LEVELS[state.selectedLevel].hasObstacles) {
+    return [];
+  }
+  const size = 46;
+  const cx = arena.left + arena.width / 2;
+  const cy = arena.top + arena.height / 2;
+  const offsetX = Math.min(200, arena.width * 0.24);
+  const offsetY = Math.min(130, arena.height * 0.24);
+
+  return [
+    { x: cx - offsetX - size / 2, y: cy - offsetY - size / 2, width: size, height: size },
+    { x: cx + offsetX - size / 2, y: cy - offsetY - size / 2, width: size, height: size },
+    { x: cx - offsetX - size / 2, y: cy + offsetY - size / 2, width: size, height: size },
+    { x: cx + offsetX - size / 2, y: cy + offsetY - size / 2, width: size, height: size },
+  ];
 }
 
 function clampPlayerToArena() {
@@ -399,6 +439,18 @@ function update(dt) {
     }
   }
 
+  // Collision detection with arena obstacles
+  const arena = getArenaBounds();
+  const obstacles = getArenaObstacles(arena);
+  for (const obs of obstacles) {
+    const closestX = Math.max(obs.x, Math.min(player.x, obs.x + obs.width));
+    const closestY = Math.max(obs.y, Math.min(player.y, obs.y + obs.height));
+    if (Math.hypot(player.x - closestX, player.y - closestY) < 16) {
+      triggerGameOver();
+      return;
+    }
+  }
+
   // Collision detection with older recorded trail points (after warm-up grace period)
   if (state.runTime >= levelConfig.warmupSeconds) {
     const checkLimit = shadowTrail.length - SAFE_TRAIL_TAIL;
@@ -627,6 +679,36 @@ function renderShadowTrail() {
   ctx.restore();
 }
 
+function renderObstacles(arena) {
+  const obstacles = getArenaObstacles(arena);
+  if (obstacles.length === 0) {
+    return;
+  }
+
+  ctx.save();
+  for (const obs of obstacles) {
+    ctx.fillStyle = '#1e1b4b';
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = '#f43f5e';
+    ctx.shadowBlur = 12;
+    ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+    ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+
+    // Inner X hazard mark
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(obs.x + 8, obs.y + 8);
+    ctx.lineTo(obs.x + obs.width - 8, obs.y + obs.height - 8);
+    ctx.moveTo(obs.x + obs.width - 8, obs.y + 8);
+    ctx.lineTo(obs.x + 8, obs.y + obs.height - 8);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function renderPlayer() {
   const levelConfig = LEVELS[state.selectedLevel];
   const halfW = player.width / 2;
@@ -721,6 +803,7 @@ function render() {
   const arena = getArenaBounds();
   renderBackground(arena);
   renderArenaBoundaries(arena);
+  renderObstacles(arena);
 
   if (state.mode === 'PLAYING' || state.mode === 'GAME_OVER' || state.mode === 'LEVEL_COMPLETE') {
     renderShadowTrail();
