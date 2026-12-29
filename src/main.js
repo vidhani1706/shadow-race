@@ -10,6 +10,7 @@ const playBtn = document.getElementById('playBtn');
 const howToPlayBtn = document.getElementById('howToPlayBtn');
 const closeHowToPlayBtn = document.getElementById('closeHowToPlayBtn');
 const restartBtn = document.getElementById('restartBtn');
+const muteBtn = document.getElementById('muteBtn');
 const menuReturnBtn = document.getElementById('menuReturnBtn');
 const playAgainBtn = document.getElementById('playAgainBtn');
 const gameOverMenuBtn = document.getElementById('gameOverMenuBtn');
@@ -87,6 +88,7 @@ const state = {
   tutorialTimer: 0,
   shakeTime: 0,
   shakeIntensity: 0,
+  isMuted: localStorage.getItem('shadowRaceMuted') === 'true',
   bestScore: Number(localStorage.getItem(BEST_SCORE_KEY) || 0),
   width: window.innerWidth,
   height: window.innerHeight,
@@ -116,12 +118,30 @@ const player = {
 const shadowTrail = [];
 const particles = [];
 let audioCtx = null;
+let masterGain = null;
+let engineOsc = null;
+let engineGain = null;
+let musicInterval = null;
+let musicStep = 0;
 
 function ensureAudio() {
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (AudioContextClass) {
       audioCtx = new AudioContextClass();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = state.isMuted ? 0 : 0.7;
+      masterGain.connect(audioCtx.destination);
+
+      // Continuous engine oscillator
+      engineOsc = audioCtx.createOscillator();
+      engineGain = audioCtx.createGain();
+      engineOsc.type = 'triangle';
+      engineOsc.frequency.value = 55;
+      engineGain.gain.value = 0;
+      engineOsc.connect(engineGain);
+      engineGain.connect(masterGain);
+      engineOsc.start();
     }
   }
   if (audioCtx && audioCtx.state === 'suspended') {
@@ -129,9 +149,16 @@ function ensureAudio() {
   }
 }
 
+function updateMuteUI() {
+  muteBtn.textContent = state.isMuted ? 'MUTED' : 'SOUND: ON';
+  if (masterGain && audioCtx) {
+    masterGain.gain.setValueAtTime(state.isMuted ? 0 : 0.7, audioCtx.currentTime);
+  }
+}
+
 function playSound(freqStart, freqEnd, duration, type = 'sawtooth', gainPeak = 0.18) {
   ensureAudio();
-  if (!audioCtx) {
+  if (!audioCtx || !masterGain) {
     return;
   }
   const now = audioCtx.currentTime;
@@ -145,9 +172,41 @@ function playSound(freqStart, freqEnd, duration, type = 'sawtooth', gainPeak = 0
   gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
   osc.connect(gain);
-  gain.connect(audioCtx.destination);
+  gain.connect(masterGain);
   osc.start(now);
   osc.stop(now + duration);
+}
+
+function playUiClick() {
+  playSound(620, 880, 0.06, 'sine', 0.1);
+}
+
+function playVictorySound() {
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((freq, idx) => {
+    setTimeout(() => playSound(freq, freq * 1.02, 0.18, 'triangle', 0.16), idx * 95);
+  });
+}
+
+function startMusic() {
+  ensureAudio();
+  if (musicInterval) {
+    return;
+  }
+  const bassline = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+  musicInterval = setInterval(() => {
+    if (state.mode === 'PLAYING' && !state.isMuted) {
+      const freq = bassline[musicStep % bassline.length];
+      playSound(freq, freq * 0.98, 0.14, 'sawtooth', 0.055);
+      musicStep += 1;
+    }
+  }, 190);
+}
+
+function stopEngineSound() {
+  if (engineGain && audioCtx) {
+    engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+  }
 }
 
 function spawnParticles(x, y, color, count = 24) {
@@ -370,11 +429,14 @@ function startGame() {
   gameOverModal.classList.add('hidden');
   levelCompleteModal.classList.add('hidden');
   gameHud.classList.remove('hidden');
+  startMusic();
 }
 
 function triggerLevelComplete() {
   state.mode = 'LEVEL_COMPLETE';
   keys.clear();
+  stopEngineSound();
+  playVictorySound();
 
   // Award level completion bonus
   const completionBonus = 250 * state.selectedLevel;
@@ -407,6 +469,7 @@ function triggerLevelComplete() {
 function triggerGameOver() {
   state.mode = 'GAME_OVER';
   keys.clear();
+  stopEngineSound();
   spawnParticles(player.x, player.y, '#f43f5e', 36);
   triggerShake(14, 0.4);
   playSound(240, 45, 0.42, 'sawtooth', 0.24);
@@ -420,6 +483,7 @@ function triggerGameOver() {
 function returnToMenu() {
   state.mode = 'MENU';
   keys.clear();
+  stopEngineSound();
   gameHud.classList.add('hidden');
   tutorialBanner.classList.add('hidden');
   gameOverModal.classList.add('hidden');
@@ -428,6 +492,23 @@ function returnToMenu() {
 }
 
 // Menu & Modal Event Listeners
+updateMuteUI();
+
+muteBtn.addEventListener('click', () => {
+  state.isMuted = !state.isMuted;
+  localStorage.setItem('shadowRaceMuted', String(state.isMuted));
+  updateMuteUI();
+  if (!state.isMuted) {
+    playUiClick();
+  }
+});
+
+document.querySelectorAll('button').forEach((btn) => {
+  if (btn.id !== 'muteBtn') {
+    btn.addEventListener('click', playUiClick);
+  }
+});
+
 levelButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     levelButtons.forEach((b) => b.classList.remove('active'));
@@ -514,6 +595,12 @@ function update(dt) {
   state.runTime += dt;
   hudTimerEl.textContent = `${state.runTime.toFixed(1)}s`;
   hudSpeedEl.textContent = `${Math.round(Math.abs(player.speed))}`;
+
+  if (engineOsc && engineGain && audioCtx) {
+    const speedNorm = Math.min(1, Math.abs(player.speed) / player.maxSpeed);
+    engineOsc.frequency.setTargetAtTime(55 + speedNorm * 115, audioCtx.currentTime, 0.05);
+    engineGain.gain.setTargetAtTime(0.02 + speedNorm * 0.05, audioCtx.currentTime, 0.05);
+  }
 
   if (state.runTime < levelConfig.warmupSeconds) {
     const remaining = Math.max(0, levelConfig.warmupSeconds - state.runTime);
