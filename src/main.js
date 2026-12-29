@@ -13,7 +13,9 @@ const menuReturnBtn = document.getElementById('menuReturnBtn');
 const playAgainBtn = document.getElementById('playAgainBtn');
 const gameOverMenuBtn = document.getElementById('gameOverMenuBtn');
 const nextLevelBtn = document.getElementById('nextLevelBtn');
+const completePlayAgainBtn = document.getElementById('completePlayAgainBtn');
 const levelCompleteMenuBtn = document.getElementById('levelCompleteMenuBtn');
+const levelCompleteTitle = document.getElementById('levelCompleteTitle');
 const bestScoreValue = document.getElementById('bestScoreValue');
 const finalScoreValue = document.getElementById('finalScoreValue');
 const gameOverBestScoreValue = document.getElementById('gameOverBestScoreValue');
@@ -381,6 +383,14 @@ function triggerLevelComplete() {
     localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore));
   }
 
+  levelCompleteTitle.textContent = `LEVEL ${state.selectedLevel} COMPLETED`;
+  if (state.selectedLevel < 3) {
+    nextLevelBtn.textContent = `PROCEED TO LEVEL ${state.selectedLevel + 1}`;
+    nextLevelBtn.classList.remove('hidden');
+  } else {
+    nextLevelBtn.classList.add('hidden');
+  }
+
   completeTimeValue.textContent = `${state.runTime.toFixed(1)}s`;
   completeScoreValue.textContent = String(finalScore);
   completeBestScoreValue.textContent = String(state.bestScore);
@@ -423,14 +433,16 @@ levelButtons.forEach((btn) => {
 
 playBtn.addEventListener('click', startGame);
 playAgainBtn.addEventListener('click', startGame);
+completePlayAgainBtn.addEventListener('click', startGame);
 menuReturnBtn.addEventListener('click', returnToMenu);
 gameOverMenuBtn.addEventListener('click', returnToMenu);
 levelCompleteMenuBtn.addEventListener('click', returnToMenu);
 
 nextLevelBtn.addEventListener('click', () => {
-  state.selectedLevel = 2;
+  const nextLevel = Math.min(3, state.selectedLevel + 1);
+  state.selectedLevel = nextLevel;
   levelButtons.forEach((btn) => {
-    btn.classList.toggle('active', Number(btn.dataset.level) === 2);
+    btn.classList.toggle('active', Number(btn.dataset.level) === nextLevel);
   });
   startGame();
 });
