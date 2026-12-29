@@ -5,15 +5,21 @@ const mainMenu = document.getElementById('mainMenu');
 const gameHud = document.getElementById('gameHud');
 const howToPlayModal = document.getElementById('howToPlayModal');
 const gameOverModal = document.getElementById('gameOverModal');
+const levelCompleteModal = document.getElementById('levelCompleteModal');
 const playBtn = document.getElementById('playBtn');
 const howToPlayBtn = document.getElementById('howToPlayBtn');
 const closeHowToPlayBtn = document.getElementById('closeHowToPlayBtn');
 const menuReturnBtn = document.getElementById('menuReturnBtn');
 const playAgainBtn = document.getElementById('playAgainBtn');
 const gameOverMenuBtn = document.getElementById('gameOverMenuBtn');
+const nextLevelBtn = document.getElementById('nextLevelBtn');
+const levelCompleteMenuBtn = document.getElementById('levelCompleteMenuBtn');
 const bestScoreValue = document.getElementById('bestScoreValue');
 const finalScoreValue = document.getElementById('finalScoreValue');
 const gameOverBestScoreValue = document.getElementById('gameOverBestScoreValue');
+const completeTimeValue = document.getElementById('completeTimeValue');
+const completeScoreValue = document.getElementById('completeScoreValue');
+const completeBestScoreValue = document.getElementById('completeBestScoreValue');
 const currentScoreEl = document.getElementById('currentScore');
 const hudLevelEl = document.getElementById('hudLevel');
 const hudObjectiveEl = document.getElementById('hudObjective');
@@ -209,7 +215,19 @@ function startGame() {
   mainMenu.classList.add('hidden');
   howToPlayModal.classList.add('hidden');
   gameOverModal.classList.add('hidden');
+  levelCompleteModal.classList.add('hidden');
   gameHud.classList.remove('hidden');
+}
+
+function triggerLevelComplete() {
+  state.mode = 'LEVEL_COMPLETE';
+  keys.clear();
+  completeTimeValue.textContent = `${state.runTime.toFixed(1)}s`;
+  completeScoreValue.textContent = String(Math.floor(state.score));
+  completeBestScoreValue.textContent = String(state.bestScore);
+  gameHud.classList.add('hidden');
+  tutorialBanner.classList.add('hidden');
+  levelCompleteModal.classList.remove('hidden');
 }
 
 function triggerGameOver() {
@@ -228,6 +246,7 @@ function returnToMenu() {
   gameHud.classList.add('hidden');
   tutorialBanner.classList.add('hidden');
   gameOverModal.classList.add('hidden');
+  levelCompleteModal.classList.add('hidden');
   mainMenu.classList.remove('hidden');
 }
 
@@ -244,6 +263,15 @@ playBtn.addEventListener('click', startGame);
 playAgainBtn.addEventListener('click', startGame);
 menuReturnBtn.addEventListener('click', returnToMenu);
 gameOverMenuBtn.addEventListener('click', returnToMenu);
+levelCompleteMenuBtn.addEventListener('click', returnToMenu);
+
+nextLevelBtn.addEventListener('click', () => {
+  state.selectedLevel = 2;
+  levelButtons.forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.level) === 2);
+  });
+  startGame();
+});
 
 howToPlayBtn.addEventListener('click', () => {
   howToPlayModal.classList.remove('hidden');
@@ -293,6 +321,8 @@ function update(dt) {
       hudObjectiveEl.textContent = `SURVIVE: ${Math.floor(state.runTime)}s / ${levelConfig.survivalGoal}s`;
     } else {
       hudObjectiveEl.textContent = 'TRAINING COMPLETE!';
+      triggerLevelComplete();
+      return;
     }
   }
 
@@ -692,7 +722,7 @@ function render() {
   renderBackground(arena);
   renderArenaBoundaries(arena);
 
-  if (state.mode === 'PLAYING' || state.mode === 'GAME_OVER') {
+  if (state.mode === 'PLAYING' || state.mode === 'GAME_OVER' || state.mode === 'LEVEL_COMPLETE') {
     renderShadowTrail();
     renderPlayer();
   }

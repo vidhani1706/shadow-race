@@ -104,6 +104,34 @@
     </div>
   </div>
 
+  <!-- Level Completed Modal -->
+  <div id="levelCompleteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="levelCompleteTitle">
+    <div class="modal-card">
+      <div class="menu-header">
+        <p class="menu-eyebrow">TARGET SURVIVED</p>
+        <h2 id="levelCompleteTitle" class="modal-title">LEVEL 1 COMPLETED</h2>
+      </div>
+      <div class="score-summary">
+        <div class="best-score-box">
+          <span class="best-score-label">SURVIVAL TIME</span>
+          <span id="completeTimeValue" class="best-score-value">30.0s</span>
+        </div>
+        <div class="best-score-box">
+          <span class="best-score-label">FINAL SCORE</span>
+          <span id="completeScoreValue" class="best-score-value">0</span>
+        </div>
+        <div class="best-score-box">
+          <span class="best-score-label">BEST SCORE</span>
+          <span id="completeBestScoreValue" class="best-score-value">0</span>
+        </div>
+      </div>
+      <div class="menu-actions">
+        <button id="nextLevelBtn" class="btn-primary" type="button">PROCEED TO LEVEL 2</button>
+        <button id="levelCompleteMenuBtn" class="btn-secondary" type="button">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
