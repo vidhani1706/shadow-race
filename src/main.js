@@ -42,13 +42,17 @@ const player = {
   width: 52,
   height: 28,
   speed: 0,
+  vx: 0,
+  vy: 0,
   maxSpeed: LEVELS[1].speed,
-  maxReverseSpeed: -180,
-  acceleration: 520,
-  reverseAcceleration: 360,
-  friction: 260,
+  maxReverseSpeed: -190,
+  acceleration: 560,
+  brakeDeceleration: 820,
+  reverseAcceleration: 340,
+  friction: 240,
+  grip: 8.5,
   angle: 0,
-  turnSpeed: 3.4,
+  turnSpeed: 3.6,
 };
 
 const speedStreaks = Array.from({ length: 28 }, (_, i) => ({
@@ -88,8 +92,30 @@ function clampPlayerToArena() {
   const halfW = player.width / 2;
   const halfH = player.height / 2;
 
-  player.x = Math.max(arena.left + halfW + 8, Math.min(arena.right - halfW - 8, player.x));
-  player.y = Math.max(arena.top + halfH + 8, Math.min(arena.bottom - halfH - 8, player.y));
+  const minX = arena.left + halfW + 8;
+  const maxX = arena.right - halfW - 8;
+  const minY = arena.top + halfH + 8;
+  const maxY = arena.bottom - halfH - 8;
+
+  if (player.x < minX) {
+    player.x = minX;
+    player.vx = Math.max(0, player.vx);
+    player.speed *= 0.6;
+  } else if (player.x > maxX) {
+    player.x = maxX;
+    player.vx = Math.min(0, player.vx);
+    player.speed *= 0.6;
+  }
+
+  if (player.y < minY) {
+    player.y = minY;
+    player.vy = Math.max(0, player.vy);
+    player.speed *= 0.6;
+  } else if (player.y > maxY) {
+    player.y = maxY;
+    player.vy = Math.min(0, player.vy);
+    player.speed *= 0.6;
+  }
 }
 
 function startGame() {
@@ -100,6 +126,8 @@ function startGame() {
   player.y = state.height * 0.5;
   player.angle = 0;
   player.speed = 0;
+  player.vx = 0;
+  player.vy = 0;
   player.maxSpeed = levelConfig.speed;
 
   hudLevelEl.textContent = `LEVEL ${state.selectedLevel}: ${levelConfig.name}`;
@@ -173,11 +201,15 @@ function update(dt) {
   const turnLeft = keys.has('arrowleft') || keys.has('a');
   const turnRight = keys.has('arrowright') || keys.has('d');
 
-  // Acceleration, reverse, and natural friction
+  // Acceleration, braking, reverse, and natural friction
   if (accelerate) {
     player.speed = Math.min(player.maxSpeed, player.speed + player.acceleration * dt);
   } else if (reverse) {
-    player.speed = Math.max(player.maxReverseSpeed, player.speed - player.reverseAcceleration * dt);
+    if (player.speed > 15) {
+      player.speed = Math.max(0, player.speed - player.brakeDeceleration * dt);
+    } else {
+      player.speed = Math.max(player.maxReverseSpeed, player.speed - player.reverseAcceleration * dt);
+    }
   } else {
     if (player.speed > 0) {
       player.speed = Math.max(0, player.speed - player.friction * dt);
@@ -186,16 +218,24 @@ function update(dt) {
     }
   }
 
-  // Smooth left/right turning
+  // Speed-sensitive smooth turning
   const turnInput = (turnRight ? 1 : 0) - (turnLeft ? 1 : 0);
   if (turnInput !== 0) {
+    const speedRatio = Math.min(1, Math.abs(player.speed) / (player.maxSpeed * 0.35));
+    const turnSensitivity = 0.35 + 0.65 * speedRatio;
     const reverseFactor = player.speed < -10 ? -1 : 1;
-    player.angle += turnInput * reverseFactor * player.turnSpeed * dt;
+    player.angle += turnInput * reverseFactor * player.turnSpeed * turnSensitivity * dt;
   }
 
-  // Move along the car's facing angle
-  player.x += Math.cos(player.angle) * player.speed * dt;
-  player.y += Math.sin(player.angle) * player.speed * dt;
+  // Smooth directional velocity blending (arcade traction / grip)
+  const targetVx = Math.cos(player.angle) * player.speed;
+  const targetVy = Math.sin(player.angle) * player.speed;
+  const blend = Math.min(1, player.grip * dt);
+  player.vx += (targetVx - player.vx) * blend;
+  player.vy += (targetVy - player.vy) * blend;
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
 
   clampPlayerToArena();
 
