@@ -292,8 +292,21 @@ function startGame() {
 function triggerLevelComplete() {
   state.mode = 'LEVEL_COMPLETE';
   keys.clear();
+
+  // Award level completion bonus
+  const completionBonus = 250 * state.selectedLevel;
+  state.score += completionBonus;
+  const finalScore = Math.floor(state.score);
+  currentScoreEl.textContent = String(finalScore);
+
+  if (finalScore > state.bestScore) {
+    state.bestScore = finalScore;
+    bestScoreValue.textContent = String(state.bestScore);
+    localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore));
+  }
+
   completeTimeValue.textContent = `${state.runTime.toFixed(1)}s`;
-  completeScoreValue.textContent = String(Math.floor(state.score));
+  completeScoreValue.textContent = String(finalScore);
   completeBestScoreValue.textContent = String(state.bestScore);
   gameHud.classList.add('hidden');
   tutorialBanner.classList.add('hidden');
