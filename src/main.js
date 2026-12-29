@@ -16,6 +16,7 @@ const finalScoreValue = document.getElementById('finalScoreValue');
 const gameOverBestScoreValue = document.getElementById('gameOverBestScoreValue');
 const currentScoreEl = document.getElementById('currentScore');
 const hudLevelEl = document.getElementById('hudLevel');
+const hudObjectiveEl = document.getElementById('hudObjective');
 const levelButtons = document.querySelectorAll('.level-btn');
 
 const ARENA_PADDING = 44;
@@ -28,17 +29,25 @@ const TRAIL_COLLISION_RADIUS = 14;
 const TRAIL_WARNING_RADIUS = 70;
 
 const LEVELS = {
-  1: { name: 'NEON GRID', speed: 360, accent: '#38bdf8', streakSpeed: 260 },
-  2: { name: 'CYBER DRIFT', speed: 440, accent: '#22d3ee', streakSpeed: 380 },
-  3: { name: 'HYPER VOID', speed: 520, accent: '#a855f7', streakSpeed: 500 },
+  1: {
+    name: 'SHADOW TRAINING',
+    speed: 330,
+    accent: '#38bdf8',
+    streakSpeed: 240,
+    warmupSeconds: 3.5,
+    survivalGoal: 30,
+  },
+  2: { name: 'CYBER DRIFT', speed: 440, accent: '#22d3ee', streakSpeed: 380, warmupSeconds: 1.5, survivalGoal: 0 },
+  3: { name: 'HYPER VOID', speed: 520, accent: '#a855f7', streakSpeed: 500, warmupSeconds: 1.0, survivalGoal: 0 },
 };
 
 const keys = new Set();
 
 const state = {
-  mode: 'MENU', // 'MENU' | 'PLAYING'
+  mode: 'MENU', // 'MENU' | 'PLAYING' | 'GAME_OVER'
   selectedLevel: 1,
   score: 0,
+  runTime: 0,
   bestScore: Number(localStorage.getItem(BEST_SCORE_KEY) || 0),
   width: window.innerWidth,
   height: window.innerHeight,
@@ -134,6 +143,7 @@ function startGame() {
   const levelConfig = LEVELS[state.selectedLevel];
   state.mode = 'PLAYING';
   state.score = 0;
+  state.runTime = 0;
   player.x = state.width * 0.5;
   player.y = state.height * 0.5;
   player.angle = 0;
@@ -145,6 +155,10 @@ function startGame() {
   shadowTrail.push({ x: player.x, y: player.y, angle: player.angle });
 
   hudLevelEl.textContent = `LEVEL ${state.selectedLevel}: ${levelConfig.name}`;
+  hudObjectiveEl.textContent =
+    levelConfig.survivalGoal > 0
+      ? `WARM-UP: ${levelConfig.warmupSeconds.toFixed(1)}s`
+      : 'ENDLESS SURVIVAL';
   currentScoreEl.textContent = '0';
 
   mainMenu.classList.add('hidden');
@@ -223,6 +237,18 @@ function update(dt) {
     return;
   }
 
+  state.runTime += dt;
+  if (levelConfig.survivalGoal > 0) {
+    if (state.runTime < levelConfig.warmupSeconds) {
+      const remaining = Math.max(0, levelConfig.warmupSeconds - state.runTime);
+      hudObjectiveEl.textContent = `WARM-UP: ${remaining.toFixed(1)}s`;
+    } else if (state.runTime < levelConfig.survivalGoal) {
+      hudObjectiveEl.textContent = `SURVIVE: ${Math.floor(state.runTime)}s / ${levelConfig.survivalGoal}s`;
+    } else {
+      hudObjectiveEl.textContent = 'TRAINING COMPLETE!';
+    }
+  }
+
   const accelerate = keys.has('arrowup') || keys.has('w');
   const reverse = keys.has('arrowdown') || keys.has('s');
   const turnLeft = keys.has('arrowleft') || keys.has('a');
@@ -275,13 +301,15 @@ function update(dt) {
     }
   }
 
-  // Collision detection with older recorded trail points
-  const checkLimit = shadowTrail.length - SAFE_TRAIL_TAIL;
-  for (let i = 0; i < checkLimit; i++) {
-    const pt = shadowTrail[i];
-    if (Math.hypot(player.x - pt.x, player.y - pt.y) < TRAIL_COLLISION_RADIUS) {
-      triggerGameOver();
-      return;
+  // Collision detection with older recorded trail points (after warm-up grace period)
+  if (state.runTime >= levelConfig.warmupSeconds) {
+    const checkLimit = shadowTrail.length - SAFE_TRAIL_TAIL;
+    for (let i = 0; i < checkLimit; i++) {
+      const pt = shadowTrail[i];
+      if (Math.hypot(player.x - pt.x, player.y - pt.y) < TRAIL_COLLISION_RADIUS) {
+        triggerGameOver();
+        return;
+      }
     }
   }
 
