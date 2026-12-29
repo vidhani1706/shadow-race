@@ -549,6 +549,15 @@ window.addEventListener('keydown', (event) => {
     returnToMenu();
     return;
   }
+  if ((event.key === 'Enter' || event.key === ' ') && state.mode !== 'PLAYING') {
+    if (!howToPlayModal.classList.contains('hidden')) {
+      howToPlayModal.classList.add('hidden');
+      return;
+    }
+    event.preventDefault();
+    startGame();
+    return;
+  }
   keys.add(event.key.toLowerCase());
 });
 
