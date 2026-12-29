@@ -22,7 +22,10 @@ const completeScoreValue = document.getElementById('completeScoreValue');
 const completeBestScoreValue = document.getElementById('completeBestScoreValue');
 const currentScoreEl = document.getElementById('currentScore');
 const hudLevelEl = document.getElementById('hudLevel');
+const hudStatusEl = document.getElementById('hudStatus');
 const hudObjectiveEl = document.getElementById('hudObjective');
+const hudTimerEl = document.getElementById('hudTimer');
+const hudSpeedEl = document.getElementById('hudSpeed');
 const tutorialBanner = document.getElementById('tutorialBanner');
 const tutorialStepBadge = document.getElementById('tutorialStepBadge');
 const tutorialText = document.getElementById('tutorialText');
@@ -277,9 +280,11 @@ function startGame() {
 
   hudLevelEl.textContent = `LEVEL ${state.selectedLevel}: ${levelConfig.name}`;
   hudObjectiveEl.textContent =
-    levelConfig.survivalGoal > 0
-      ? `WARM-UP: ${levelConfig.warmupSeconds.toFixed(1)}s`
-      : 'ENDLESS SURVIVAL';
+    levelConfig.survivalGoal > 0 ? `GOAL: SURVIVE ${levelConfig.survivalGoal}s` : 'GOAL: ENDLESS';
+  hudStatusEl.textContent = 'WARM-UP';
+  hudStatusEl.className = 'hud-badge status-active';
+  hudTimerEl.textContent = '0.0s';
+  hudSpeedEl.textContent = '0';
   currentScoreEl.textContent = '0';
 
   mainMenu.classList.add('hidden');
@@ -396,17 +401,25 @@ function update(dt) {
   }
 
   state.runTime += dt;
-  if (levelConfig.survivalGoal > 0) {
-    if (state.runTime < levelConfig.warmupSeconds) {
-      const remaining = Math.max(0, levelConfig.warmupSeconds - state.runTime);
-      hudObjectiveEl.textContent = `WARM-UP: ${remaining.toFixed(1)}s`;
-    } else if (state.runTime < levelConfig.survivalGoal) {
-      hudObjectiveEl.textContent = `SURVIVE: ${Math.floor(state.runTime)}s / ${levelConfig.survivalGoal}s`;
-    } else {
-      hudObjectiveEl.textContent = 'TRAINING COMPLETE!';
-      triggerLevelComplete();
-      return;
-    }
+  hudTimerEl.textContent = `${state.runTime.toFixed(1)}s`;
+  hudSpeedEl.textContent = `${Math.round(Math.abs(player.speed))}`;
+
+  if (state.runTime < levelConfig.warmupSeconds) {
+    const remaining = Math.max(0, levelConfig.warmupSeconds - state.runTime);
+    hudStatusEl.textContent = `WARM-UP ${remaining.toFixed(1)}s`;
+    hudStatusEl.className = 'hud-badge status-active';
+  } else if (getMinDangerDistance() < TRAIL_WARNING_RADIUS) {
+    hudStatusEl.textContent = 'DANGER!';
+    hudStatusEl.className = 'hud-badge status-warning';
+  } else {
+    hudStatusEl.textContent = 'ACTIVE';
+    hudStatusEl.className = 'hud-badge status-active';
+  }
+
+  if (levelConfig.survivalGoal > 0 && state.runTime >= levelConfig.survivalGoal) {
+    hudObjectiveEl.textContent = 'COMPLETE!';
+    triggerLevelComplete();
+    return;
   }
 
   const accelerate = keys.has('arrowup') || keys.has('w');
