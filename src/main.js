@@ -16,6 +16,8 @@ const levelButtons = document.querySelectorAll('.level-btn');
 const ARENA_PADDING = 44;
 const GRID_SIZE = 60;
 const BEST_SCORE_KEY = 'shadowRaceBestScore';
+const MAX_TRAIL_POINTS = 140;
+const TRAIL_MIN_DIST = 10;
 
 const LEVELS = {
   1: { name: 'NEON GRID', speed: 360, accent: '#38bdf8', streakSpeed: 260 },
@@ -54,6 +56,8 @@ const player = {
   angle: 0,
   turnSpeed: 3.6,
 };
+
+const shadowTrail = [];
 
 const speedStreaks = Array.from({ length: 28 }, (_, i) => ({
   x: (i * 97) % window.innerWidth,
@@ -129,6 +133,8 @@ function startGame() {
   player.vx = 0;
   player.vy = 0;
   player.maxSpeed = levelConfig.speed;
+  shadowTrail.length = 0;
+  shadowTrail.push({ x: player.x, y: player.y, angle: player.angle });
 
   hudLevelEl.textContent = `LEVEL ${state.selectedLevel}: ${levelConfig.name}`;
   currentScoreEl.textContent = '0';
@@ -239,6 +245,15 @@ function update(dt) {
 
   clampPlayerToArena();
 
+  // Record player's position and rotation for the shadow trail
+  const lastPoint = shadowTrail[shadowTrail.length - 1];
+  if (!lastPoint || Math.hypot(player.x - lastPoint.x, player.y - lastPoint.y) >= TRAIL_MIN_DIST) {
+    shadowTrail.push({ x: player.x, y: player.y, angle: player.angle });
+    if (shadowTrail.length > MAX_TRAIL_POINTS) {
+      shadowTrail.shift();
+    }
+  }
+
   // Update score & best score
   state.score += dt * 10 * state.selectedLevel;
   const roundedScore = Math.floor(state.score);
@@ -347,6 +362,59 @@ function renderArenaBoundaries(arena) {
   ctx.restore();
 }
 
+function renderShadowTrail() {
+  if (shadowTrail.length < 2) {
+    return;
+  }
+
+  const levelConfig = LEVELS[state.selectedLevel];
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Glowing neon ribbon along recorded positions
+  for (let i = 1; i < shadowTrail.length; i++) {
+    const prev = shadowTrail[i - 1];
+    const curr = shadowTrail[i];
+    const progress = i / shadowTrail.length;
+
+    ctx.strokeStyle = levelConfig.accent;
+    ctx.globalAlpha = progress * 0.55;
+    ctx.lineWidth = 2 + progress * 10;
+    ctx.shadowColor = levelConfig.accent;
+    ctx.shadowBlur = 12 * progress;
+
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y);
+    ctx.lineTo(curr.x, curr.y);
+    ctx.stroke();
+  }
+
+  // Subtle shadow-car echoes at spaced intervals showing recorded rotation
+  ctx.shadowBlur = 0;
+  for (let i = 0; i < shadowTrail.length - 4; i += 14) {
+    const pt = shadowTrail[i];
+    const progress = (i + 1) / shadowTrail.length;
+
+    ctx.save();
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(pt.angle);
+    ctx.globalAlpha = progress * 0.25;
+    ctx.strokeStyle = levelConfig.accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(18, 0);
+    ctx.lineTo(-14, -9);
+    ctx.lineTo(-10, 0);
+    ctx.lineTo(-14, 9);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
 function renderPlayer() {
   const levelConfig = LEVELS[state.selectedLevel];
   const halfW = player.width / 2;
@@ -443,6 +511,7 @@ function render() {
   renderArenaBoundaries(arena);
 
   if (state.mode === 'PLAYING') {
+    renderShadowTrail();
     renderPlayer();
   }
 }
