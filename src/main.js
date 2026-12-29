@@ -9,6 +9,7 @@ const levelCompleteModal = document.getElementById('levelCompleteModal');
 const playBtn = document.getElementById('playBtn');
 const howToPlayBtn = document.getElementById('howToPlayBtn');
 const closeHowToPlayBtn = document.getElementById('closeHowToPlayBtn');
+const restartBtn = document.getElementById('restartBtn');
 const menuReturnBtn = document.getElementById('menuReturnBtn');
 const playAgainBtn = document.getElementById('playAgainBtn');
 const gameOverMenuBtn = document.getElementById('gameOverMenuBtn');
@@ -340,6 +341,10 @@ function startGame() {
   state.runTime = 0;
   state.tutorialStep = 0;
   state.tutorialTimer = 0;
+  state.shakeTime = 0;
+  state.shakeIntensity = 0;
+  particles.length = 0;
+  keys.clear();
   updateTutorialUI();
   player.x = state.width * 0.5;
   player.y = state.height * 0.5;
@@ -434,6 +439,7 @@ levelButtons.forEach((btn) => {
 playBtn.addEventListener('click', startGame);
 playAgainBtn.addEventListener('click', startGame);
 completePlayAgainBtn.addEventListener('click', startGame);
+restartBtn.addEventListener('click', startGame);
 menuReturnBtn.addEventListener('click', returnToMenu);
 gameOverMenuBtn.addEventListener('click', returnToMenu);
 levelCompleteMenuBtn.addEventListener('click', returnToMenu);
